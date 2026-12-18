@@ -7,13 +7,13 @@
   "main": "src/main/main.js",
   "license": "MIT",
   "author": "mint-soft",
-  "homepage": "https://github.com/mint-soft-opensource/grid-dashboard",
+  "homepage": "https://github.com/mintsoft-opensource/grid-dashboard",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mint-soft-opensource/grid-dashboard.git"
+    "url": "git+https://github.com/mintsoft-opensource/grid-dashboard.git"
   },
   "bugs": {
-    "url": "https://github.com/mint-soft-opensource/grid-dashboard/issues"
+    "url": "https://github.com/mintsoft-opensource/grid-dashboard/issues"
   },
   "scripts": {
     "start": "electron .",
