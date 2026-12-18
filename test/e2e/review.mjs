@@ -1,0 +1,193 @@
+// E2E 회귀: 최종 리뷰에서 나온 실제 사용 결함들을 앱을 띄워 확인한다.
+// 실행: npm run test:e2e:review  (인터넷 불필요)
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { launchApp, tempUserData, ROOT } from './launch.mjs';
+import { startFixtures } from './fixture-server.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const OUT = path.join(ROOT, 'test/e2e/out');
+fs.mkdirSync(OUT, { recursive: true });
+const results = [];
+
+async function step(name, fn) {
+  try {
+    await fn();
+    results.push(['PASS', name]);
+    console.log(`PASS  ${name}`);
+  } catch (e) {
+    results.push(['FAIL', name]);
+    console.log(`FAIL  ${name}\n      ${String(e?.message || e).split('\n')[0]}`);
+  }
+}
+
+async function waitFor(fn, timeoutMs, label) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      if (await fn()) return;
+    } catch { /* 재시도 */ }
+    if (Date.now() > end) throw new Error(`시간 초과: ${label}`);
+    await sleep(250);
+  }
+}
+
+const wvSel = (id) => `section.panel[data-id="${id}"] webview`;
+const inGuest = (win, id, code) => win.evaluate(([sel, c]) => document.querySelector(sel).executeJavaScript(c), [wvSel(id), code]);
+
+const fx = await startFixtures();
+const dir = tempUserData();
+const P = (id, x, y, url, refreshSec = 0, zoom = 1) => ({ id, x, y, w: 1, h: 1, title: id, url, refreshSec, zoom });
+fs.writeFileSync(path.join(dir, 'dashboard.json'), JSON.stringify({
+  version: 1,
+  title: '리뷰 회귀',
+  grid: { rows: 2, cols: 4, colSizes: [1, 1, 1, 1], rowSizes: [1, 1] },
+  panels: [
+    P('iframe', 0, 0, `${fx.httpBase}/iframe-host`, 5),
+    P('iframe404', 1, 0, `${fx.httpBase}/iframe-404`),
+    P('zoomHalf', 2, 0, `${fx.httpBase}/page/31`, 0, 0.5),
+    P('zoomFull', 3, 0, `${fx.httpBase}/page/32`, 0, 1),
+    P('post', 0, 1, `${fx.httpBase}/post-form`, 5),
+    P('xorigin', 1, 1, `${fx.httpBase}/xorigin-img`),
+    P('popup', 2, 1, ''),
+  ],
+  settings: { persistSessionCookies: true },
+}));
+
+let { app, win } = await launchApp(dir);
+const t0 = Date.now();
+
+await step('같은 사이트 패널 두 개가 서로 다른 배율을 유지 (I2)', async () => {
+  await waitFor(async () => (await inGuest(win, 'zoomHalf', 'document.readyState')) === 'complete'
+    && (await inGuest(win, 'zoomFull', 'document.readyState')) === 'complete', 10000, '두 패널 로드');
+  await sleep(1500);
+  const half = await inGuest(win, 'zoomHalf', 'devicePixelRatio');
+  const full = await inGuest(win, 'zoomFull', 'devicePixelRatio');
+  assert.ok(Math.abs(half / full - 0.5) < 0.05, `배율 비 ${half}/${full}`);
+});
+
+await step('다른 출처 이미지의 인증 요구로 로그인 창이 뜨지 않음 (I6)', async () => {
+  await waitFor(async () => (fx.hits['/basic'] || 0) >= 1, 8000, '다른 출처 /basic 요청');
+  await sleep(1000);
+  assert.equal(await win.locator('dialog[open]').count(), 0);
+});
+
+await step('404 페이지 안 iframe 이 갱신돼도 404 표시 유지 (I1)', async () => {
+  await waitFor(async () => (fx.hits['/ticker'] || 0) >= 6, 10000, 'iframe 갱신');
+  const badge = win.locator('section.panel[data-id="iframe404"] .badge-err');
+  assert.equal(await badge.isVisible(), true, '404 배지가 사라짐');
+  assert.equal(await badge.textContent(), '404');
+});
+
+await step('iframe 이 1초마다 갱신돼도 5초 주기 새로고침이 계속됨 (I1)', async () => {
+  // 고정 마감 대신 조건을 기다린다(PC 가 바쁠 때의 오판 방지). 결함이 있으면 1회에서 멈춰 시간 초과로 실패한다.
+  await waitFor(async () => (fx.hits['/iframe-host'] || 0) >= 2, Math.max(0, t0 + 30000 - Date.now()), `본문 재요청(현재 ${fx.hits['/iframe-host']}회)`);
+});
+
+await step('POST 결과 페이지도 자동 새로고침이 멈추지 않음 (I3)', async () => {
+  await waitFor(async () => (fx.hits['/post-result'] || 0) >= 2, Math.max(0, t0 + 30000 - Date.now()), `POST 결과 재요청(현재 ${fx.hits['/post-result']}회)`);
+});
+
+await step('사용자 조작 없는 새 탭 열기는 외부 브라우저로 보내지 않음 (M7)', async () => {
+  await app.evaluate(({ shell }) => {
+    globalThis.__opened = [];
+    shell.openExternal = async (u) => { globalThis.__opened.push(u); };
+  });
+  await win.evaluate(([sel, url]) => { document.querySelector(sel).src = url; }, [wvSel('popup'), `${fx.httpBase}/autopopup`]);
+  await waitFor(async () => (await inGuest(win, 'popup', 'document.readyState')) === 'complete', 8000, '자동 팝업 페이지');
+  await sleep(1500);
+  const opened = await app.evaluate(() => globalThis.__opened);
+  assert.equal(opened.filter((u) => u.endsWith('/page/77')).length, 0, `열림: ${opened.join(', ')}`);
+});
+
+await step('사용자가 누른 새 탭 링크는 외부 브라우저로 열림 (M7)', async () => {
+  await win.evaluate((sel) => {
+    const wv = document.querySelector(sel);
+    wv.sendInputEvent({ type: 'mouseDown', x: 50, y: 50, button: 'left', clickCount: 1 });
+    wv.sendInputEvent({ type: 'mouseUp', x: 50, y: 50, button: 'left', clickCount: 1 });
+  }, wvSel('popup'));
+  await waitFor(async () => (await app.evaluate(() => globalThis.__opened)).some((u) => u.endsWith('/page/78')), 5000, '/page/78 열림');
+});
+
+await step('제목을 바꾸자마자 종료해도 저장됨 (M1)', async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith('file:')).webContents.send('menu', 'toggle-edit'));
+  await win.locator('#toolbar input[type="text"]').first().fill('바로 종료 제목');
+  await app.close();
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'dashboard.json'), 'utf8'));
+  assert.equal(saved.title, '바로 종료 제목');
+});
+
+// 2단계: 인증 취소 기억과 삭제 되돌리기
+const dir2 = tempUserData();
+fs.writeFileSync(path.join(dir2, 'dashboard.json'), JSON.stringify({
+  version: 1, title: '리뷰 회귀 2', grid: { rows: 2, cols: 2, colSizes: [1, 1], rowSizes: [1, 1] },
+  panels: [P('auth', 0, 0, `${fx.httpBase}/basic`, 5), P('victim', 1, 0, `${fx.httpBase}/page/50`)],
+  settings: { persistSessionCookies: true },
+}));
+({ app, win } = await launchApp(dir2));
+
+await step('인증 창을 취소하면 자동 새로고침 때 다시 묻지 않음 (M5)', async () => {
+  await win.locator('dialog[open]').waitFor({ timeout: 10000 });
+  const before = fx.hits['/basic'] || 0;
+  await win.locator('dialog[open] button', { hasText: '취소' }).click();
+  await waitFor(async () => (fx.hits['/basic'] || 0) > before, 12000, '다음 자동 새로고침');
+  await sleep(1500);
+  assert.equal(await win.locator('dialog[open]').count(), 0);
+});
+
+await step('보기 모드 제목줄 ⚙ 로 주소·새로고침 주기 변경', async () => {
+  assert.equal(await win.locator('body.mode-view').count(), 1);
+  await win.locator('section.panel[data-id="victim"] .panel-head button[aria-label="설정"]').click();
+  const dlg = win.locator('dialog[open]');
+  await dlg.waitFor({ timeout: 3000 });
+  await dlg.locator('input[type="text"]').nth(1).fill(`${fx.httpBase}/page/51`);
+  await dlg.locator('select').first().selectOption('30');
+  await win.screenshot({ path: path.join(OUT, '7-panel-settings-from-header.png') });
+  await dlg.locator('button[type="submit"]').click();
+  await waitFor(async () => (fx.hits['/page/51'] || 0) >= 1, 8000, '새 주소 로드');
+  await sleep(600);
+  const v = JSON.parse(fs.readFileSync(path.join(dir2, 'dashboard.json'), 'utf8')).panels.find((p) => p.id === 'victim');
+  assert.equal(v.url, `${fx.httpBase}/page/51`);
+  assert.equal(v.refreshSec, 30);
+  assert.equal(await win.locator('body.mode-view').count(), 1, '보기 모드 유지');
+});
+
+await step('패널을 지운 뒤 되돌리기로 복구 (M12)', async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu', 'toggle-edit'));
+  await win.locator('section.panel[data-id="victim"] .edit-cover button.danger').click();
+  assert.equal(await win.locator('section.panel[data-id="victim"]').count(), 0);
+  await win.locator('.toast-action').click();
+  await waitFor(async () => (await win.locator('section.panel[data-id="victim"]').count()) === 1, 3000, '패널 복구');
+  await sleep(600);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir2, 'dashboard.json'), 'utf8'));
+  assert.ok(saved.panels.some((p) => p.id === 'victim'));
+});
+await step('실행 중 추가한 https 패널에 매번 인증서 경고가 뜸(연결 전 도착한 알림 보관)', async () => {
+  const menu = (c) => app.evaluate(({ BrowserWindow }, cmd) => BrowserWindow.getAllWindows()[0].webContents.send('menu', cmd), c);
+  if (await win.locator('body.mode-edit').count()) await menu('toggle-edit');
+  const misses = [];
+  for (let i = 0; i < 10; i++) {
+    const url = `${fx.httpsBase}/race${i}`;
+    await menu('toggle-edit');
+    await win.locator('.empty-cell').first().click();
+    const dlg = win.locator('dialog[open]');
+    await dlg.locator('input[type=text]').nth(1).fill(url);
+    await dlg.locator('button[type=submit]').click();
+    await menu('toggle-edit');
+    const panel = win.locator(`section.panel:has(.title[title="${url}"])`);
+    const shown = await panel.locator('.overlay button', { hasText: '이 사이트 인증서 신뢰' }).waitFor({ timeout: 10000 }).then(() => true, () => false);
+    if (!shown) misses.push(i);
+    await menu('toggle-edit');
+    await panel.locator('.edit-cover button.danger').click();
+    await menu('toggle-edit');
+  }
+  assert.deepEqual(misses, [], `경고 누락 회차: ${misses.join(',')}`);
+});
+
+await app.close();
+
+fx.close();
+const failed = results.filter((r) => r[0] === 'FAIL').length;
+console.log(`\n${results.length - failed}/${results.length} 통과`);
+process.exit(failed ? 1 : 0);

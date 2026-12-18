@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Grid Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="module" src="app.js"></script>
+</head>
+<body class="mode-view">
+  <div id="hover-zone" aria-hidden="true"></div>
+  <button id="edit-pill" type="button"><span aria-hidden="true">✎</span> <span id="pill-label"></span> <span class="sep">·</span> <span id="pill-title"></span></button>
+  <main id="stage">
+    <div id="grid"></div>
+  </main>
+  <div id="toasts" aria-live="polite"></div>
+</body>
+</html>

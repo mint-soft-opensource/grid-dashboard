@@ -1,0 +1,78 @@
+{
+  "name": "grid-dashboard",
+  "productName": "Grid Dashboard",
+  "version": "0.0.1",
+  "description": "여러 웹페이지를 자유 격자에 배치하고 칸별로 자동 새로고침하는 데스크톱 대시보드",
+  "type": "module",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "author": "mint-soft",
+  "homepage": "https://github.com/mint-soft-opensource/grid-dashboard",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mint-soft-opensource/grid-dashboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mint-soft-opensource/grid-dashboard/issues"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "node test/e2e/smoke.mjs",
+    "dist": "electron-builder",
+    "test:e2e:review": "node test/e2e/review.mjs",
+    "icon": "electron scripts/render-icon.cjs"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "1.66"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "build": {
+    "appId": "com.mintsoft.griddashboard",
+    "productName": "Grid Dashboard",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "mint-soft <maintainers@example.invalid>",
+      "icon": "build/icon.png"
+    }
+  }
+}
