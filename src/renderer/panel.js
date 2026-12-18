@@ -71,6 +71,11 @@ export class Panel {
       if (e.target.closest('button')) return;
       this.hooks.onToggleMaximize(this.model.id);
     } }, this.dot, this.titleEl, this.codeEl, this.recEl, this.homeBtn, this.timeEl, this.ringWrap, this.refreshBtn, this.settingsBtn, this.maxBtn);
+    // 마우스로 누른 제목줄 버튼이 포커스를 갖지 않게 한다(클릭은 그대로). 포커스가 남으면 대화상자를 Esc 로 닫은 뒤
+    // 포커스가 이 버튼으로 돌아와 :focus-visible 이 되고, 숨긴 제목줄이 사이트 위에 계속 떠 있게 된다. Tab 이동은 그대로.
+    this.head.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) e.preventDefault();
+    });
 
     this.wv = document.createElement('webview');
     this.wv.setAttribute('partition', PARTITION);

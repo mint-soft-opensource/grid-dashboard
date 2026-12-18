@@ -190,7 +190,7 @@ await app.close();
 const dir3 = tempUserData();
 fs.writeFileSync(path.join(dir3, 'dashboard.json'), JSON.stringify({
   version: 1, title: '리뷰 회귀 3', grid: { rows: 2, cols: 2, colSizes: [1, 1], rowSizes: [1, 1] },
-  panels: [P('ok', 0, 0, `${fx.httpBase}/page/60`, 10), P('bad', 1, 0, `${fx.httpBase}/nope`, 60), P('low', 0, 1, `${fx.httpBase}/page/61`, 30)],
+  panels: [P('ok', 0, 0, `${fx.httpBase}/page/60`, 10), P('bad', 1, 0, `${fx.httpBase}/nope`, 60), P('low', 0, 1, `${fx.httpBase}/page/61`, 30), P('off', 1, 1, `${fx.httpBase}/page/62`, 0)],
   settings: { persistSessionCookies: true },
 }));
 ({ app, win } = await launchApp(dir3));
@@ -247,6 +247,50 @@ await step('제목줄 숨기기: 선만 남고, 선에 올리면 나타나며, �
   await win.locator('#heads-pill').click();
   await waitFor(async () => (await win.locator('body.hide-heads').count()) === 0, 2000, '위쪽 버튼으로 다시 보이기');
   await waitFor(() => saved().settings.hideHeaders === false, 3000, '보이기 저장');
+});
+
+// 제목줄 숨김 상태의 경계 동작 — 위 단계 끝에서 보이기로 돌아왔으므로 다시 숨긴다
+const sendMenu = (c) => app.evaluate(({ BrowserWindow }, cmd) => BrowserWindow.getAllWindows()[0].webContents.send('menu', cmd), c);
+const headOpacity = (id) => win.locator(`section.panel[data-id="${id}"] .panel-head`).evaluate((e) => getComputedStyle(e).opacity);
+async function revealHead(id) {
+  const bar = await win.locator(`section.panel[data-id="${id}"] .head-bar`).boundingBox();
+  await win.mouse.move(bar.x + bar.width * 0.75, bar.y + 7);
+  await waitFor(async () => (await headOpacity(id)) === '1', 2000, `${id} 제목줄 표시`);
+}
+async function centerOf(id) {
+  const b = await win.locator(`section.panel[data-id="${id}"]`).boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+}
+
+await step('숨긴 제목줄: ⚙ 를 Esc 로 닫거나 ⤢ 를 Esc 로 풀어도 떠나면 숨음', async () => {
+  await sendMenu('toggle-headers');
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 1, 2000, '숨김');
+  await revealHead('ok');
+  await win.locator('section.panel[data-id="ok"] .panel-head button[aria-label="설정"]').click();
+  await win.locator('dialog[open]').waitFor({ timeout: 3000 });
+  await win.keyboard.press('Escape');
+  await waitFor(async () => (await win.locator('dialog[open]').count()) === 0, 2000, '설정 닫힘');
+  await win.mouse.move(...(await centerOf('ok')));
+  await waitFor(async () => (await headOpacity('ok')) === '0', 2000, '⚙→Esc 뒤 떠나면 숨김');
+  await revealHead('ok');
+  await win.locator('section.panel[data-id="ok"] .panel-head button[aria-label="크게 보기"]').click();
+  await waitFor(async () => (await win.locator('section.panel.maximized').count()) === 1, 2000, '최대화');
+  await win.keyboard.press('Escape');
+  await waitFor(async () => (await win.locator('section.panel.maximized').count()) === 0, 2000, 'Esc 로 최대화 해제');
+  await win.mouse.move(...(await centerOf('ok')));
+  await waitFor(async () => (await headOpacity('ok')) === '0', 2000, '⤢→Esc 뒤 떠나면 숨김');
+});
+
+await step('숨긴 제목줄: 옆 칸 사이트로 한 번에 옮겨도 숨음', async () => {
+  await revealHead('ok');
+  await win.mouse.move(...(await centerOf('bad'))); // 칸 사이 6px 를 건너뛰는 빠른 이동
+  await waitFor(async () => (await headOpacity('ok')) === '0', 2000, '옆 칸으로 옮기면 숨김');
+});
+
+await step('숨긴 제목줄: 자동 새로고침이 꺼진 칸도 선이 보임', async () => {
+  const [bar, border] = await win.locator('section.panel[data-id="off"]').evaluate((p) =>
+    [getComputedStyle(p.querySelector('.head-bar')).backgroundColor, getComputedStyle(p).borderTopColor]);
+  assert.notEqual(bar, border, `선 색 ${bar} 이 테두리와 같아 보이지 않음`);
 });
 
 await app.close();
