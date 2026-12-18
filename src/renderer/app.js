@@ -16,6 +16,7 @@ const MEMORY_WARN_PANELS = 12;
 const PILL_HIDE_MS = 2500;
 const UNDO_MS = 8000;
 const PENDING_CERT_MS = 30000;
+const HEADERS_KEY = navigator.userAgent.includes('Mac') ? '⇧⌘H' : 'Ctrl+Shift+H';
 // 패널이 아직 자기 webContents 와 연결되기 전에 도착한 인증서 오류(연결되면 전달)
 const pendingCerts = new Map();
 
@@ -28,6 +29,9 @@ let dirty = false; // 아직 디스크에 쓰지 않은 변경이 있음
 function render() {
   document.body.classList.toggle('mode-edit', state.editMode);
   document.body.classList.toggle('mode-view', !state.editMode);
+  // 제목줄 숨기기는 보기 모드에서만 — 편집 모드에서는 항상 보인다.
+  document.body.classList.toggle('hide-heads', state.d.settings.hideHeaders && !state.editMode);
+  document.getElementById('heads-pill').textContent = state.d.settings.hideHeaders ? S.showHeaders : S.hideHeaders;
   document.title = state.d.title || S.appName;
   toolbar.update(state.d);
   view.render(state.d, { editMode: state.editMode, maximizedId: state.maximizedId });
@@ -69,6 +73,12 @@ function setEditMode(on) {
   state.editMode = on;
   if (on) state.maximizedId = null;
   render();
+}
+
+function toggleHeaders() {
+  const hide = !state.d.settings.hideHeaders;
+  commit({ ...state.d, settings: { ...state.d.settings, hideHeaders: hide } });
+  if (hide && !state.editMode) toast(S.toastHeadersHidden(HEADERS_KEY), 'info', 6000);
 }
 
 function toggleMaximize(id) {
@@ -130,7 +140,7 @@ function tick() {
 }
 
 function setupPill() {
-  const pill = document.getElementById('edit-pill');
+  const pill = document.getElementById('pills');
   let timer = null;
   const show = () => {
     if (state.editMode) return;
@@ -145,16 +155,18 @@ function setupPill() {
   document.getElementById('hover-zone').addEventListener('mouseleave', hideSoon);
   pill.addEventListener('mouseenter', show);
   pill.addEventListener('mouseleave', hideSoon);
-  pill.addEventListener('click', () => {
+  document.getElementById('edit-pill').addEventListener('click', () => {
     pill.classList.remove('show');
     setEditMode(true);
   });
+  document.getElementById('heads-pill').addEventListener('click', toggleHeaders);
 }
 
 function wireMain() {
   api.onMenu((cmd) => {
     if (cmd === 'toggle-edit') setEditMode(!state.editMode);
     if (cmd === 'refresh-all') refreshAll();
+    if (cmd === 'toggle-headers') toggleHeaders();
   });
   api.onWindowVisible((visible) => {
     state.hidden = !visible;

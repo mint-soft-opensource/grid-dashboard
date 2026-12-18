@@ -26,6 +26,7 @@ export function buildMenu(send) {
       label: S.menuView,
       submenu: [
         { label: S.menuEditMode, accelerator: 'CmdOrCtrl+E', click: () => send('toggle-edit') },
+        { label: S.menuToggleHeaders, accelerator: 'CmdOrCtrl+Shift+H', click: () => send('toggle-headers') },
         { label: S.menuRefreshAll, accelerator: 'CmdOrCtrl+Shift+R', click: () => send('refresh-all') },
         { type: 'separator' },
         { role: 'togglefullscreen', label: S.menuFullscreen },

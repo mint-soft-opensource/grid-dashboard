@@ -60,6 +60,21 @@ button.icon:hover { background: var(--line); color: var(--text); }
 button.icon.danger:hover { background: rgba(248, 81, 73, .2); color: var(--err); }
 
 .panel-body { position: relative; flex: 1; min-height: 0; }
+
+/* ── 제목줄 숨기기(보기 모드): 3px 남은 시간 선만 남기고, 선에 마우스를 올리면 제목줄을 겹쳐 보인다 ── */
+.head-bar { display: none; }
+.hide-heads .head-bar { display: block; position: relative; flex: none; height: 3px; background: var(--line); }
+.hide-heads .head-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 10px; z-index: 3; } /* 마우스 감지 영역 */
+.head-bar-fill { width: 0; height: 100%; background: var(--ring); transition: width .9s linear; }
+.head-bar.error .head-bar-fill { width: 100% !important; background: var(--err); }
+.hide-heads .panel-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; opacity: 0; pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .45); transition: opacity .15s ease .3s; }
+.hide-heads .panel:has(> .head-bar:hover) > .panel-head,
+.hide-heads .panel > .panel-head:hover,
+.hide-heads .panel > .panel-head:has(:focus-visible) { opacity: 1; pointer-events: auto; transition-delay: 0s; }
+/* 사이트(webview) 위로 마우스가 들어가면 앱 쪽 hover 가 갱신되지 않는다. 제목줄이 떠 있는 동안만 투명 막을 깔아
+   마우스가 내려오면 막이 받게 하고(제목줄 hover 해제 → 숨김), 숨는 즉시 막도 사라져 사이트를 바로 쓸 수 있다. */
+.hide-heads .panel:has(> .head-bar:hover, > .panel-head:hover) > .panel-body::after { content: ''; position: absolute; inset: 0; z-index: 3; }
 .panel-body webview { position: absolute; inset: 0; display: flex; width: 100%; height: 100%; border: 0; background: #fff; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   padding: 16px; text-align: center; background: rgba(11, 13, 16, .94); overflow: auto; }
@@ -118,10 +133,12 @@ button.icon.danger:hover { background: rgba(248, 81, 73, .2); color: var(--err);
 /* ── 보기 모드 편집 진입 알약 ── */
 #hover-zone { position: fixed; top: 0; left: 0; right: 0; height: 6px; z-index: 20; }
 .mode-edit #hover-zone { display: none; }
-#edit-pill { position: fixed; top: 6px; left: 50%; z-index: 21; transform: translate(-50%, -48px); transition: transform .18s ease;
-  padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--head); color: var(--text); cursor: pointer;
+#pills { position: fixed; top: 6px; left: 50%; z-index: 21; display: flex; gap: 6px; transform: translate(-50%, -80px); transition: transform .18s ease; }
+#pills.show { transform: translate(-50%, 0); }
+#pills button { padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--head); color: var(--text); cursor: pointer;
   box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
-#edit-pill.show { transform: translate(-50%, 0); }
+#heads-pill { color: var(--muted); }
+#heads-pill:hover { color: var(--text); }
 #edit-pill .sep { color: var(--muted); }
 
 /* ── 대화상자 ── */

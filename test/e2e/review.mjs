@@ -185,6 +185,70 @@ await step('실행 중 추가한 https 패널에 매번 인증서 경고가 뜸(
   assert.deepEqual(misses, [], `경고 누락 회차: ${misses.join(',')}`);
 });
 
+// 3단계: 제목줄 숨기기
+await app.close();
+const dir3 = tempUserData();
+fs.writeFileSync(path.join(dir3, 'dashboard.json'), JSON.stringify({
+  version: 1, title: '리뷰 회귀 3', grid: { rows: 2, cols: 2, colSizes: [1, 1], rowSizes: [1, 1] },
+  panels: [P('ok', 0, 0, `${fx.httpBase}/page/60`, 10), P('bad', 1, 0, `${fx.httpBase}/nope`, 60), P('low', 0, 1, `${fx.httpBase}/page/61`, 30)],
+  settings: { persistSessionCookies: true },
+}));
+({ app, win } = await launchApp(dir3));
+
+await step('제목줄 숨기기: 선만 남고, 선에 올리면 나타나며, 편집 모드에선 보이고, 재시작 후 유지', async () => {
+  const saved = () => JSON.parse(fs.readFileSync(path.join(dir3, 'dashboard.json'), 'utf8'));
+  const head = win.locator('section.panel[data-id="ok"] .panel-head');
+  const opacity = () => head.evaluate((e) => getComputedStyle(e).opacity);
+  await waitFor(async () => (await win.locator('section.panel[data-id="ok"] .dot-ok').count()) === 1, 10000, '첫 칸 로드');
+  // 보기 메뉴의 Ctrl+Shift+H 항목을 눌러 숨긴다(메뉴 배선까지 확인)
+  const clicked = await app.evaluate(({ Menu }) => {
+    const walk = (items) => { for (const it of items) { if (it.accelerator === 'CmdOrCtrl+Shift+H') return it; const sub = it.submenu && walk(it.submenu.items); if (sub) return sub; } return null; };
+    const item = walk(Menu.getApplicationMenu().items);
+    if (!item) return false;
+    item.click();
+    return true;
+  });
+  assert.ok(clicked, '보기 메뉴에 Ctrl+Shift+H 항목 없음');
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 1, 3000, 'hide-heads 적용');
+  await waitFor(() => saved().settings.hideHeaders === true, 3000, '숨김 저장');
+  await waitFor(async () => (await opacity()) === '0', 2000, '제목줄 숨김');
+  const pb = await win.locator('section.panel[data-id="ok"]').boundingBox();
+  const wb = await win.locator(wvSel('ok')).boundingBox();
+  assert.ok(wb.y - pb.y <= 6, `webview 가 칸 위쪽에서 ${wb.y - pb.y}px 아래`);
+  await sleep(2500); // 선 채움이 줄어드는 모습과 오류 칸(빨간 선)이 보이도록
+  await win.screenshot({ path: path.join(OUT, '8-headers-hidden.png') });
+  const bar = await win.locator('section.panel[data-id="ok"] .head-bar').boundingBox();
+  await win.mouse.move(bar.x + bar.width / 2, bar.y + 7);
+  await waitFor(async () => (await opacity()) === '1', 2000, '선에 올리면 제목줄 표시');
+  await win.screenshot({ path: path.join(OUT, '8-headers-hidden-reveal.png') });
+  await win.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+  await waitFor(async () => (await opacity()) === '0', 2000, '떠나면 다시 숨김');
+  // 제목줄이 떠 있던 동안 깔리는 투명 막이 사이트 클릭을 막지 않아야 한다
+  await inGuest(win, 'ok', "window.__downs = 0; addEventListener('mousedown', () => window.__downs++); true");
+  await win.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2 + 20);
+  await waitFor(async () => (await inGuest(win, 'ok', 'window.__downs')) >= 1, 2000, '숨긴 뒤 사이트 클릭 전달');
+  // ⟳ 를 마우스로 누른 뒤에도 떠나면 숨는다(버튼 포커스로 남지 않음)
+  await win.mouse.move(bar.x + bar.width / 2, bar.y + 7);
+  await waitFor(async () => (await opacity()) === '1', 2000, '다시 표시');
+  await win.locator('section.panel[data-id="ok"] .panel-head button[aria-label="새로고침"]').click();
+  await win.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+  await waitFor(async () => (await opacity()) === '0', 2000, '⟳ 누른 뒤 떠나면 숨김');
+  const menu = (c) => app.evaluate(({ BrowserWindow }, cmd) => BrowserWindow.getAllWindows()[0].webContents.send('menu', cmd), c);
+  await menu('toggle-edit');
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 0, 2000, '편집 모드에서 hide-heads 해제');
+  await waitFor(async () => (await opacity()) === '1', 2000, '편집 모드에서 제목줄 보임');
+  await menu('toggle-edit');
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 1, 2000, '보기 모드 복귀 시 다시 숨김');
+  await app.close();
+  ({ app, win } = await launchApp(dir3));
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 1, 5000, '재시작 후 유지');
+  const vw = await win.evaluate(() => window.innerWidth);
+  await win.mouse.move(vw / 2, 2);
+  await win.locator('#heads-pill').click();
+  await waitFor(async () => (await win.locator('body.hide-heads').count()) === 0, 2000, '위쪽 버튼으로 다시 보이기');
+  await waitFor(() => saved().settings.hideHeaders === false, 3000, '보이기 저장');
+});
+
 await app.close();
 
 fx.close();

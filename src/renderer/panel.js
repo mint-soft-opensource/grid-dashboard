@@ -63,6 +63,9 @@ export class Panel {
     // 보기 모드에서도 편집 모드로 바꾸지 않고 주소·새로고침 주기 등을 바로 고칠 수 있게 한다.
     this.settingsBtn = h('button', { class: 'icon', title: S.settings, 'aria-label': S.settings, text: '⚙', onclick: () => this.hooks.onEdit(this.model.id) });
     this.ringWrap = h('span', { class: 'ring-wrap' }, this.ring.el);
+    // 제목줄을 숨겼을 때만 보이는 3px 선: 남은 시간만큼 줄어들고, 마우스를 올리면 제목줄이 나타난다.
+    this.barFill = h('div', { class: 'head-bar-fill' });
+    this.bar = h('div', { class: 'head-bar', 'aria-hidden': 'true' }, this.barFill);
 
     this.head = h('div', { class: 'panel-head', ondblclick: (e) => {
       if (e.target.closest('button')) return;
@@ -84,7 +87,7 @@ export class Panel {
         h('button', { class: 'icon danger', title: S.remove, 'aria-label': S.remove, text: '✕', onclick: () => this.hooks.onDelete(this.model.id) })),
       h('div', { class: 'resize-handle', title: S.resizeHandle, dataset: { id: this.model.id } }));
 
-    this.el = h('section', { class: 'panel', dataset: { id: this.model.id } }, this.head, this.body, this.cover);
+    this.el = h('section', { class: 'panel', dataset: { id: this.model.id } }, this.bar, this.head, this.body, this.cover);
     this.#wire();
     this.#render();
   }
@@ -275,7 +278,7 @@ export class Panel {
   tick(now, { hidden, offline = false }) {
     const s = this.s;
     if (!this.model.url) {
-      setRing(this.ring, null);
+      this.#setRemaining(null);
       return;
     }
     if (s.startWatch && now - s.startWatch.at > START_WATCH_MS) {
@@ -288,12 +291,18 @@ export class Panel {
     const networkError = s.failed && isNetworkError(s.error?.code);
     const intervalMs = effectiveIntervalMs({ refreshSec: this.model.refreshSec, failed: s.failed, retriedOnce: s.retriedOnce, networkError });
     const left = intervalMs == null || s.lastLoadedAt == null ? null : s.lastLoadedAt + intervalMs - now;
-    setRing(this.ring, intervalMs == null ? null : remainingFraction({ now, lastLoadedAt: s.lastLoadedAt, intervalMs }));
+    this.#setRemaining(intervalMs == null ? null : remainingFraction({ now, lastLoadedAt: s.lastLoadedAt, intervalMs }));
     this.ringWrap.title = intervalMs == null ? S.refreshOff : S.nextRefresh(formatRemaining(left ?? intervalMs));
     if (this.retryLine) this.retryLine.textContent = left == null ? S.noMoreRetry : S.nextRetry(formatRemaining(left));
     if (this.recEl.hidden !== now >= s.recoveredUntil) this.recEl.hidden = now >= s.recoveredUntil;
     if (s.refreshing || now < s.deferUntil) return;
     if (isDue({ now, lastLoadedAt: s.lastLoadedAt, intervalMs, loading: s.loading, hidden, offline })) this.refresh('auto');
+  }
+
+  /** fraction: 1(방금 갱신) → 0(곧 갱신), null 이면 자동 새로고침 꺼짐. 링과 숨김용 선에 같이 그린다. */
+  #setRemaining(fraction) {
+    setRing(this.ring, fraction);
+    this.barFill.style.width = fraction == null ? '0%' : `${(fraction * 100).toFixed(1)}%`;
   }
 
   /** 네트워크가 다시 연결됐을 때: 네트워크 오류로 실패한 패널만 바로 다시 연다. */
@@ -326,6 +335,7 @@ export class Panel {
     const m = this.model;
     const status = s.loading ? 'loading' : s.failed || s.httpCode >= 400 ? 'error' : s.lastOkAt ? 'ok' : 'idle';
     this.dot.className = `dot dot-${status}`;
+    this.bar.classList.toggle('error', status === 'error');
     const title = m.title || this.pageTitle || hostOf(m.url) || S.untitled;
     this.titleEl.textContent = title;
     this.titleEl.title = m.url;
