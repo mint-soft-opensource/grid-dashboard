@@ -53,7 +53,7 @@ export function defaultDashboard() {
     title: DEFAULT_TITLE,
     grid: { rows: 2, cols: 2, colSizes: [1, 1], rowSizes: [1, 1] },
     panels: [],
-    settings: { persistSessionCookies: true },
+    settings: { persistSessionCookies: true, hideHeaders: false },
   };
 }
 
@@ -148,7 +148,10 @@ export function validateDashboard(raw) {
       title: cleanTitle(raw.title, DEFAULT_TITLE) || DEFAULT_TITLE,
       grid,
       panels,
-      settings: { persistSessionCookies: typeof s.persistSessionCookies === 'boolean' ? s.persistSessionCookies : true },
+      settings: {
+        persistSessionCookies: typeof s.persistSessionCookies === 'boolean' ? s.persistSessionCookies : true,
+        hideHeaders: typeof s.hideHeaders === 'boolean' ? s.hideHeaders : false,
+      },
     },
   };
 }

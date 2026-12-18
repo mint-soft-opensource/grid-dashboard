@@ -96,3 +96,13 @@ test('normalizeUrl: 사설 TLD 와 443 외 명시 포트는 http (리뷰 I8)', (
   assert.equal(normalizeUrl('example.com:8443'), 'https://example.com:8443/');
   assert.equal(normalizeUrl('example.com:443/x'), 'https://example.com/x');
 });
+
+test('settings.hideHeaders 는 boolean 만 받고 기본은 false', () => {
+  assert.equal(defaultDashboard().settings.hideHeaders, false);
+  const base = defaultDashboard();
+  assert.equal(validateDashboard({ ...base, settings: { hideHeaders: true } }).value.settings.hideHeaders, true);
+  assert.equal(validateDashboard({ ...base, settings: { hideHeaders: 'yes' } }).value.settings.hideHeaders, false);
+  assert.equal(validateDashboard({ ...base, settings: {} }).value.settings.hideHeaders, false);
+  const { settings, ...noSettings } = base;
+  assert.equal(validateDashboard(noSettings).value.settings.hideHeaders, false);
+});
