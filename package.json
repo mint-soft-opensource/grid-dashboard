@@ -21,7 +21,8 @@
     "test:e2e": "node test/e2e/smoke.mjs",
     "dist": "electron-builder",
     "test:e2e:review": "node test/e2e/review.mjs",
-    "icon": "electron scripts/render-icon.cjs"
+    "icon": "electron scripts/render-icon.cjs",
+    "demo:record": "node scripts/record-demo.mjs"
   },
   "devDependencies": {
     "electron": "^45.8.1",
