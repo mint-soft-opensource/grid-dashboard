@@ -57,13 +57,13 @@ export function defaultDashboard() {
   };
 }
 
-export function newPanel({ x, y }) {
+export function newPanel({ x, y, w = 1, h = 1 }) {
   return {
     id: globalThis.crypto.randomUUID(),
     x,
     y,
-    w: 1,
-    h: 1,
+    w,
+    h,
     title: '',
     url: '',
     refreshSec: LIMITS.defaultRefreshSec,

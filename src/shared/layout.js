@@ -15,6 +15,11 @@ export function isPlacementValid(grid, panels, rect, ignoreId) {
   return !panels.some((p) => p.id !== ignoreId && rectsOverlap(p, rect));
 }
 
+/** 두 칸(끄는 시작·끝)을 감싸는 직사각형. 끄는 방향과 무관. */
+export function cellRect(a, b) {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+}
+
 export function panelAt(panels, x, y) {
   return panels.find((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) ?? null;
 }

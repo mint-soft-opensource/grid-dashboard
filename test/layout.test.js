@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rectsOverlap, isPlacementValid, panelAt, findFreeCell, movePanel, resizePanel,
-  resizeGrid, adjustTrackSizes, indexAtOffset,
+  resizeGrid, adjustTrackSizes, indexAtOffset, cellRect,
 } from '../src/shared/layout.js';
 
 const grid = (rows, cols) => ({ rows, cols, colSizes: Array(cols).fill(1), rowSizes: Array(rows).fill(1) });
@@ -104,4 +104,11 @@ test('gutterSegments: 합친 패널이 가로지르는 경계선 구간은 뺀�
 test('gutterSegments: 가운데만 막히면 위아래 두 조각', () => {
   const segs = gutterSegments({ rows: 3, cols: 2 }, [{ id: 'w', x: 0, y: 1, w: 2, h: 1 }]);
   assert.deepEqual(segs.filter((s) => s.axis === 'col').map((s) => [s.index, s.from, s.to]), [[0, 0, 1], [0, 2, 3]]);
+});
+
+test('cellRect: 두 칸을 감싸는 직사각형, 끄는 방향과 무관', () => {
+  assert.deepEqual(cellRect({ x: 1, y: 0 }, { x: 2, y: 1 }), { x: 1, y: 0, w: 2, h: 2 });
+  assert.deepEqual(cellRect({ x: 2, y: 1 }, { x: 1, y: 0 }), { x: 1, y: 0, w: 2, h: 2 });
+  assert.deepEqual(cellRect({ x: 0, y: 2 }, { x: 0, y: 2 }), { x: 0, y: 2, w: 1, h: 1 });
+  assert.deepEqual(cellRect({ x: 3, y: 0 }, { x: 0, y: 1 }), { x: 0, y: 0, w: 4, h: 2 });
 });

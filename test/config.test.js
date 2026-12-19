@@ -106,3 +106,10 @@ test('settings.hideHeaders 는 boolean 만 받고 기본은 false', () => {
   const { settings, ...noSettings } = base;
   assert.equal(validateDashboard(noSettings).value.settings.hideHeaders, false);
 });
+
+test('newPanel: 크기를 주면 그 크기, 없으면 1×1', () => {
+  const a = newPanel({ x: 1, y: 0, w: 2, h: 3 });
+  assert.deepEqual([a.x, a.y, a.w, a.h], [1, 0, 2, 3]);
+  const b = newPanel({ x: 0, y: 1 });
+  assert.deepEqual([b.w, b.h], [1, 1]);
+});
