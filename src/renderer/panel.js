@@ -226,6 +226,7 @@ export class Panel {
     this.model = model;
     if (model.url !== prev.url) {
       this.s.homeUrl = null;
+      this.pageTitle = ''; // 이전 사이트 제목이 새 주소(또는 주소 없음)에 남지 않게
       this.#navigate(model.url, true);
     }
     if (model.zoom !== prev.zoom && this.ready) {
@@ -284,6 +285,7 @@ export class Panel {
     const s = this.s;
     if (!this.model.url) {
       this.#setRemaining(null);
+      this.ringWrap.title = S.refreshOff;
       return;
     }
     if (s.startWatch && now - s.startWatch.at > START_WATCH_MS) {
@@ -338,20 +340,23 @@ export class Panel {
   #renderHead() {
     const s = this.s;
     const m = this.model;
-    const status = s.loading ? 'loading' : s.failed || s.httpCode >= 400 ? 'error' : s.lastOkAt ? 'ok' : 'idle';
+    // 주소 없는 패널은 about:blank 를 불러도 '정상' 이 아니라 대기 상태로 보인다.
+    const blank = !m.url;
+    const status = blank ? 'idle' : s.loading ? 'loading' : s.failed || s.httpCode >= 400 ? 'error' : s.lastOkAt ? 'ok' : 'idle';
     this.dot.className = `dot dot-${status}`;
     this.bar.classList.toggle('error', status === 'error');
-    const title = m.title || this.pageTitle || hostOf(m.url) || S.untitled;
+    const title = m.title || (blank ? '' : this.pageTitle || hostOf(m.url)) || S.untitled;
     this.titleEl.textContent = title;
     this.titleEl.title = m.url;
     this.coverTitle.textContent = m.title || S.untitled;
     this.coverUrl.textContent = m.url || S.noUrl;
-    this.codeEl.hidden = !(s.httpCode >= 400);
+    this.codeEl.hidden = blank || !(s.httpCode >= 400);
     this.codeEl.textContent = String(s.httpCode);
     const cur = this.#url();
     this.homeBtn.hidden = !(s.homeUrl && cur && stripHash(cur) !== stripHash(s.homeUrl));
-    this.timeEl.textContent = s.lastOkAt ? timeText(s.lastOkAt) : '—';
-    this.timeEl.title = s.lastOkAt ? S.lastUpdated(timeText(s.lastOkAt)) : '';
+    const okAt = blank ? null : s.lastOkAt;
+    this.timeEl.textContent = okAt ? timeText(okAt) : '—';
+    this.timeEl.title = okAt ? S.lastUpdated(timeText(okAt)) : '';
   }
 
   #renderOverlay() {

@@ -18,7 +18,11 @@ async function step(name, fn) {
     console.log(`PASS  ${name}`);
   } catch (e) {
     results.push(['FAIL', name]);
-    console.log(`FAIL  ${name}\n      ${String(e?.message || e).split('\n')[0]}`);
+    // assert 의 첫 줄은 'Expected values to be strictly equal:' 뿐이라 첫 의미 있는 줄까지 보여 준다
+    const lines = String(e?.message || e).split('\n').filter((l) => l.trim());
+    console.log(`FAIL  ${name}\n      ${lines.slice(0, 4).join('\n      ')}`);
+    // 실패 원인 확인용: 그 순간 화면을 남긴다
+    await win?.screenshot({ path: path.join(OUT, `fail-${results.length}.png`) }).catch(() => {});
   }
 }
 
@@ -448,6 +452,48 @@ await step('패널 추가 창: 주소를 비워도 저장되고 나중에 입력
   const p = saved4().panels.find((q) => q.title === '나중에');
   assert.ok(p, '빈 주소 패널이 저장되지 않음');
   assert.equal(p.url, '');
+});
+
+await step('주소 없는 패널: 빈 칸 표시, ⚙ 로 나중에 넣으면 열리고, 지우면 이전 사이트 흔적 없이 돌아감', async () => {
+  await menu4('toggle-edit');
+  await win.locator('body.mode-view').waitFor({ timeout: 3000 });
+  const later = saved4().panels.find((q) => q.title === '나중에');
+  const sec = win.locator(`section.panel[data-id="${later.id}"]`);
+  const look = async (s) => ({
+    dot: await s.locator('.panel-head .dot').getAttribute('class'),
+    time: await s.locator('.panel-head .time').textContent(),
+    title: await s.locator('.panel-head .title').textContent(),
+    overlay: await s.locator('.overlay').evaluate((o) => (o.hidden ? '' : o.textContent)),
+  });
+  await sleep(1500);
+  let v = await look(sec);
+  assert.match(v.overlay, /주소가 설정되지 않았습니다/);
+  assert.match(v.dot, /dot-idle/, `주소 없는데 상태 ${v.dot}`);
+  assert.equal(v.time, '—', `주소 없는데 갱신 시각 ${v.time}`);
+  await sec.locator('.panel-head button[aria-label="설정"]').click();
+  let dlg = win.locator('dialog[open]');
+  await dlg.waitFor({ timeout: 3000 });
+  await dlg.locator('input[type="text"]').nth(1).fill(`${fx.httpBase}/page/92`);
+  await dlg.locator('button[type="submit"]').click();
+  await waitFor(async () => /dot-ok/.test(await sec.locator('.panel-head .dot').getAttribute('class')), 8000, '나중에 넣은 주소 로드');
+  await waitFor(() => saved4().panels.find((q) => q.id === later.id).url === `${fx.httpBase}/page/92`, 3000, '나중에 넣은 주소 저장');
+
+  // 제목을 따로 안 준 패널(사이트 제목 'Page 90' 표시)의 주소를 지우면 이전 사이트 제목·상태가 남지 않음
+  const merged = saved4().panels.find((q) => q.url.endsWith('/page/90'));
+  const sec2 = win.locator(`section.panel[data-id="${merged.id}"]`);
+  await waitFor(async () => (await sec2.locator('.panel-head .title').textContent()) === 'Page 90', 5000, '사이트 제목 표시');
+  await sec2.locator('.panel-head button[aria-label="설정"]').click();
+  dlg = win.locator('dialog[open]');
+  await dlg.waitFor({ timeout: 3000 });
+  await dlg.locator('input[type="text"]').nth(1).fill('');
+  await dlg.locator('button[type="submit"]').click();
+  await sleep(1500);
+  v = await look(sec2);
+  assert.match(v.overlay, /주소가 설정되지 않았습니다/);
+  assert.equal(v.title, '제목 없음', `지운 뒤 제목 ${v.title}`);
+  assert.match(v.dot, /dot-idle/, `지운 뒤 상태 ${v.dot}`);
+  assert.equal(v.time, '—', `지운 뒤 갱신 시각 ${v.time}`);
+  assert.equal(await sec2.locator('.panel-head .ring-wrap').getAttribute('title'), '자동 새로고침 꺼짐');
 });
 
 await app.close();
