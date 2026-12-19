@@ -427,6 +427,29 @@ await step('빈 칸 안내 문구가 아주 작은 칸 밖으로 넘치지 않�
   assert.equal(spills, 0, `안내가 넘친 칸 ${spills}개`);
 });
 
+await step('패널 추가 창: 주소를 비워도 저장되고 나중에 입력', async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1200, 800));
+  await sleep(300);
+  await win.locator('.empty-cell').first().click();
+  const dlg = win.locator('dialog[open]');
+  await dlg.waitFor({ timeout: 3000 });
+  const urlIn = dlg.locator('input[type=text]').nth(1);
+  assert.match(await urlIn.getAttribute('placeholder'), /나중에/);
+  await urlIn.fill('ftp://x');
+  await dlg.locator('button[type=submit]').click();
+  await sleep(300);
+  assert.equal(await dlg.locator('.field-error').first().isVisible(), true, '잘못된 주소인데 오류 없음');
+  assert.equal(await win.locator('dialog[open]').count(), 1, '잘못된 주소로 저장됨');
+  await urlIn.fill('  ');
+  await dlg.locator('input[type=text]').nth(0).fill('나중에');
+  await dlg.locator('button[type=submit]').click();
+  await waitFor(async () => (await win.locator('dialog[open]').count()) === 0, 2000, '빈 주소로 저장해 창 닫힘');
+  await sleep(600);
+  const p = saved4().panels.find((q) => q.title === '나중에');
+  assert.ok(p, '빈 주소 패널이 저장되지 않음');
+  assert.equal(p.url, '');
+});
+
 await app.close();
 
 fx.close();

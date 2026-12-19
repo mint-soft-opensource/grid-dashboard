@@ -12,7 +12,7 @@ export function openPanelDialog(model, { isNew }) {
     const isPreset = presetSecs.includes(model.refreshSec);
 
     const title = h('input', { type: 'text', value: model.title, maxlength: String(LIMITS.maxTitleLength), placeholder: S.untitled });
-    const url = h('input', { type: 'text', value: model.url, placeholder: 'https://example.com', spellcheck: 'false' });
+    const url = h('input', { type: 'text', value: model.url, placeholder: S.urlPlaceholder, spellcheck: 'false' });
     const urlErr = h('p', { class: 'field-error', hidden: true, text: S.urlInvalid });
     const refresh = h('select', {}, S.refreshOptions.map(([v, label]) => h('option', { value: String(v), text: label })));
     refresh.value = String(isPreset ? model.refreshSec : CUSTOM);
@@ -31,8 +31,10 @@ export function openPanelDialog(model, { isNew }) {
     const dlg = h('dialog', { class: 'dialog' },
       h('form', { method: 'dialog', onsubmit: (e) => {
         e.preventDefault();
-        const u = normalizeUrl(url.value);
-        urlErr.hidden = Boolean(u);
+        // 주소 칸이 비어 있으면 자리만 잡고(주소 없는 패널) 나중에 ⚙ 로 넣는다. 잘못 적은 주소만 막는다.
+        const raw = url.value.trim();
+        const u = raw ? normalizeUrl(raw) : '';
+        urlErr.hidden = !raw || Boolean(u);
         let refreshSec = Number(refresh.value);
         if (refreshSec === CUSTOM) {
           refreshSec = Math.round(Number(custom.value));
@@ -40,7 +42,7 @@ export function openPanelDialog(model, { isNew }) {
           customErr.hidden = ok;
           if (!ok) return;
         }
-        if (!u) return url.focus();
+        if (raw && !u) return url.focus();
         result = { action: 'save', panel: { ...model, title: title.value.trim(), url: u, refreshSec, zoom: Number(zoom.value) } };
         dlg.close();
       } },

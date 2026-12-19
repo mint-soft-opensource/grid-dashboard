@@ -64,6 +64,7 @@ export const S = {
   fZoom: '배율',
   save: '저장',
   urlInvalid: 'http 또는 https 주소를 입력하세요',
+  urlPlaceholder: 'https://example.com · 비워 두고 나중에 넣어도 됨',
   customSecInvalid: '5초 이상으로 입력하세요',
   refreshOptions: [
     [0, '끄기'], [10, '10초'], [30, '30초'], [60, '1분'], [300, '5분'],
