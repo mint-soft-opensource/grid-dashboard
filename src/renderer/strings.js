@@ -12,6 +12,7 @@ export const S = {
   importBtn: '가져오기',
   titlePlaceholder: '대시보드 제목',
   addPanel: '+ 패널 추가',
+  addPanelHint: '끌어서 여러 칸 합치기',
   hideHeaders: '제목줄 숨기기',
   showHeaders: '제목줄 보이기',
   toastHeadersHidden: (key) => `제목줄을 숨겼습니다. 칸 위 얇은 선에 마우스를 올리면 나타나고, ${key} 로 되돌립니다.`,

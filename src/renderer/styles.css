@@ -99,8 +99,9 @@ button.icon.danger:hover { background: rgba(248, 81, 73, .2); color: var(--err);
   background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: var(--radius); }
 .panel.dragging { opacity: .55; }
 
-.empty-cell { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); border-radius: var(--radius);
-  background: transparent; color: var(--muted); cursor: pointer; }
+.empty-cell { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  background: transparent; color: var(--muted); cursor: pointer; user-select: none; }
+.empty-cell .hint { font-size: 11px; color: var(--muted); opacity: .75; }
 .empty-cell:hover { border-color: var(--accent); color: var(--accent); background: rgba(108, 182, 255, .06); }
 
 .ghost { z-index: 6; border: 2px solid var(--ok); border-radius: var(--radius); background: rgba(63, 185, 80, .12); pointer-events: none; }

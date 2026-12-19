@@ -293,6 +293,72 @@ await step('숨긴 제목줄: 자동 새로고침이 꺼진 칸도 선이 보임
   assert.notEqual(bar, border, `선 색 ${bar} 이 테두리와 같아 보이지 않음`);
 });
 
+// 4단계: 빈 칸 끌어서 합치기
+await app.close();
+const dir4 = tempUserData();
+fs.writeFileSync(path.join(dir4, 'dashboard.json'), JSON.stringify({
+  version: 1, title: '리뷰 회귀 4', grid: { rows: 2, cols: 3, colSizes: [1, 1, 1], rowSizes: [1, 1] },
+  panels: [P('a', 0, 0, `${fx.httpBase}/page/89`, 0)],
+  settings: { persistSessionCookies: true },
+}));
+({ app, win } = await launchApp(dir4));
+const saved4 = () => JSON.parse(fs.readFileSync(path.join(dir4, 'dashboard.json'), 'utf8'));
+const cellCenter = async (x, y) => {
+  const b = await win.locator(`.empty-cell[data-x="${x}"][data-y="${y}"]`).boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+};
+const addFromDialog = async (url) => {
+  const dlg = win.locator('dialog[open]');
+  await dlg.waitFor({ timeout: 3000 });
+  await dlg.locator('input[type=text]').nth(1).fill(url);
+  await dlg.locator('button[type=submit]').click();
+  await waitFor(async () => (await win.locator('dialog[open]').count()) === 0, 2000, '추가 창 닫힘');
+  await sleep(600);
+};
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu', 'toggle-edit'));
+await win.locator('body.mode-edit').waitFor({ timeout: 3000 });
+
+await step('빈 칸 합치기: 거꾸로 끌어도 초록 미리보기, 놓으면 그 크기로 추가', async () => {
+  assert.equal(await win.locator('.empty-cell[data-x="1"][data-y="0"] .hint').textContent({ timeout: 2000 }), '끌어서 여러 칸 합치기');
+  const [fx1, fy1] = await cellCenter(2, 1);
+  const [tx, ty] = await cellCenter(1, 0);
+  await win.mouse.move(fx1, fy1);
+  await win.mouse.down();
+  await win.mouse.move(tx, ty, { steps: 8 });
+  assert.equal(await win.locator('.ghost').count(), 1, '미리보기 없음');
+  assert.equal(await win.locator('.ghost.invalid').count(), 0, '빈 칸만 골랐는데 빨강');
+  await win.screenshot({ path: path.join(OUT, '9-merge-drag.png') });
+  await win.mouse.up();
+  await addFromDialog(`${fx.httpBase}/page/90`);
+  const ps = saved4().panels;
+  assert.equal(ps.length, 2, `패널 수 ${ps.length}`);
+  const n = ps.find((p) => p.id !== 'a');
+  assert.deepEqual([n.x, n.y, n.w, n.h], [1, 0, 2, 2]);
+});
+
+await step('빈 칸 합치기: 패널이 걸리면 빨간 미리보기, 놓아도 추가 안 됨', async () => {
+  const [sx, sy] = await cellCenter(0, 1);
+  const a = await win.locator('section.panel[data-id="a"]').boundingBox();
+  await win.mouse.move(sx, sy);
+  await win.mouse.down();
+  await win.mouse.move(a.x + a.width / 2, a.y + a.height / 2, { steps: 8 });
+  assert.equal(await win.locator('.ghost.invalid').count(), 1, '빨간 미리보기 없음');
+  await win.screenshot({ path: path.join(OUT, '9-merge-drag-invalid.png') });
+  await win.mouse.up();
+  await sleep(500);
+  assert.equal(await win.locator('dialog[open]').count(), 0, '추가 창이 열림');
+  assert.equal(saved4().panels.length, 2);
+});
+
+await step('빈 칸: 끌지 않고 누르면 지금처럼 1칸 추가', async () => {
+  await win.locator('.empty-cell[data-x="0"][data-y="1"]').click({ timeout: 2000 });
+  await addFromDialog(`${fx.httpBase}/page/91`);
+  const ps = saved4().panels;
+  assert.equal(ps.length, 3, `패널 수 ${ps.length}`);
+  const n = ps.find((p) => p.url.endsWith('/page/91'));
+  assert.deepEqual([n.x, n.y, n.w, n.h], [0, 1, 1, 1]);
+});
+
 await app.close();
 
 fx.close();

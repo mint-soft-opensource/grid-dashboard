@@ -111,8 +111,8 @@ function deletePanel(id) {
   });
 }
 
-async function addPanelAt(x, y) {
-  const r = await openPanelDialog(newPanel({ x, y }), { isNew: true });
+async function addPanelAt(rect) {
+  const r = await openPanelDialog(newPanel(rect), { isNew: true });
   if (r.action !== 'save') return;
   commit({ ...state.d, panels: [...state.d.panels, r.panel] });
   warnIfMany();
@@ -256,7 +256,7 @@ async function init() {
     },
     onAddAt: addPanelAt,
   });
-  attachEditLayer(view, { getDashboard: () => state.d, commit, onEdit: editPanel });
+  attachEditLayer(view, { getDashboard: () => state.d, commit, onEdit: editPanel, onAddAt: addPanelAt });
 
   document.getElementById('pill-label').textContent = S.edit;
   setupPill();

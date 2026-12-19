@@ -1,13 +1,13 @@
-// 편집 모드의 포인터 조작: 패널 이동, 크기 조절(칸 합치기), 경계선 비율 조절.
+// 편집 모드의 포인터 조작: 패널 이동, 크기 조절(칸 합치기), 빈 칸 끌어 합치기, 경계선 비율 조절.
 import { h } from './dom.js';
-import { movePanel, resizePanel, adjustTrackSizes, indexAtOffset } from '../shared/layout.js';
+import { movePanel, resizePanel, adjustTrackSizes, indexAtOffset, cellRect, isPlacementValid } from '../shared/layout.js';
 
 const DRAG_THRESHOLD_PX = 4;
 const MIN_TRACK_PX = 80;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
-/** hooks: { getDashboard(), commit(next), onEdit(id) } */
+/** hooks: { getDashboard(), commit(next), onEdit(id), onAddAt(rect) } */
 export function attachEditLayer(view, hooks) {
   const grid = view.grid;
 
@@ -87,6 +87,39 @@ export function attachEditLayer(view, hooks) {
     });
   }
 
+  /** 끈 뒤 따라오는 click 하나를 삼킨다(빈 칸 버튼의 1칸 추가가 겹쳐 열리지 않게). click 이 안 오면 다음 틱에 해제. */
+  const swallowNextClick = () => {
+    const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
+  };
+
+  /** 빈 칸을 끌어 여러 칸을 고르면 그 크기로 패널 추가. 끌지 않으면 버튼 click(1칸 추가)에 맡긴다. */
+  function startCellSelect(e, cell) {
+    const d = hooks.getDashboard();
+    const start = { x: Number(cell.dataset.x), y: Number(cell.dataset.y) };
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let ghost = null;
+    let rect = null;
+    let valid = false;
+
+    track(e, (ev) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < DRAG_THRESHOLD_PX) return;
+        ghost = makeGhost();
+      }
+      rect = cellRect(start, cellAt(ev));
+      valid = isPlacementValid(d.grid, d.panels, rect);
+      placeGhost(ghost, rect, valid);
+    }, (_ev, cancelled) => {
+      if (!ghost) return;
+      ghost.remove();
+      swallowNextClick();
+      if (!cancelled && valid) hooks.onAddAt(rect);
+    });
+  }
+
   function startGutterDrag(e, gutter) {
     const d = hooks.getDashboard();
     const axis = gutter.dataset.axis;
@@ -124,6 +157,8 @@ export function attachEditLayer(view, hooks) {
     if (gutter) return startGutterDrag(e, gutter);
     const handle = e.target.closest('.resize-handle');
     if (handle) return startPanelDrag(e, handle.dataset.id, 'resize');
+    const empty = e.target.closest('.empty-cell');
+    if (empty) return startCellSelect(e, empty);
     if (e.target.closest('button')) return;
     const cover = e.target.closest('.edit-cover');
     if (cover) startPanelDrag(e, cover.dataset.id, 'move');

@@ -10,7 +10,7 @@ const area = (r) => `${r.y + 1} / ${r.x + 1} / span ${r.h} / span ${r.w}`;
 export class GridView {
   constructor(gridEl, hooks) {
     this.grid = gridEl;
-    this.hooks = hooks; // { panelHooks, onAddAt(x, y) }
+    this.hooks = hooks; // { panelHooks, onAddAt(rect) }
     this.panels = new Map();
     this.emptyCells = [];
     this.gutters = [];
@@ -56,7 +56,8 @@ export class GridView {
       for (let y = 0; y < d.grid.rows; y++) {
         for (let x = 0; x < d.grid.cols; x++) {
           if (panelAt(d.panels, x, y)) continue;
-          const cell = h('button', { class: 'empty-cell', text: S.addPanel, onclick: () => this.hooks.onAddAt(x, y) });
+          const cell = h('button', { class: 'empty-cell', type: 'button', dataset: { x: String(x), y: String(y) }, onclick: () => this.hooks.onAddAt({ x, y, w: 1, h: 1 }) },
+            h('span', { text: S.addPanel }), h('span', { class: 'hint', text: S.addPanelHint }));
           cell.style.gridArea = area({ x, y, w: 1, h: 1 });
           this.grid.append(cell);
           this.emptyCells.push(cell);
