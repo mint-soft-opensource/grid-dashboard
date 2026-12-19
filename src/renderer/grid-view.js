@@ -52,12 +52,13 @@ export class GridView {
 
     for (const c of this.emptyCells) c.remove();
     this.emptyCells = [];
+    for (const g of this.grid.querySelectorAll('.ghost')) g.remove(); // 끄는 도중 다시 그리면 미리보기도 치운다
     if (editMode) {
       for (let y = 0; y < d.grid.rows; y++) {
         for (let x = 0; x < d.grid.cols; x++) {
           if (panelAt(d.panels, x, y)) continue;
           const cell = h('button', { class: 'empty-cell', type: 'button', dataset: { x: String(x), y: String(y) }, onclick: () => this.hooks.onAddAt({ x, y, w: 1, h: 1 }) },
-            h('span', { text: S.addPanel }), h('span', { class: 'hint', text: S.addPanelHint }));
+            h('span', { text: S.addPanel }), h('span', { class: 'hint', 'aria-hidden': 'true', text: S.addPanelHint }));
           cell.style.gridArea = area({ x, y, w: 1, h: 1 });
           this.grid.append(cell);
           this.emptyCells.push(cell);

@@ -30,20 +30,33 @@ export function attachEditLayer(view, hooks) {
     g.classList.toggle('invalid', !valid);
   };
 
-  /** 포인터 캡처 + move/up 정리를 한 곳에서. */
+  /** 포인터 캡처 + move/up 정리를 한 곳에서. 이벤트는 window 에서 받아, 끄는 도중 대상이 다시 그려져
+   *  캡처가 풀려도 끝을 놓치지 않는다. 버튼이 이미 떼어진 move 는 놓친 up 으로 보고 취소로 끝낸다. */
   const track = (e, onMove, onUp) => {
-    const target = e.target;
-    target.setPointerCapture(e.pointerId);
-    const move = (ev) => onMove(ev);
+    const id = e.pointerId;
+    e.target.setPointerCapture(id);
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== id) return;
+      if (ev.buttons === 0) {
+        stop();
+        onUp(ev, true);
+        return;
+      }
+      onMove(ev);
+    };
     const end = (ev) => {
-      target.removeEventListener('pointermove', move);
-      target.removeEventListener('pointerup', end);
-      target.removeEventListener('pointercancel', end);
+      if (ev.pointerId !== id) return;
+      stop();
       onUp(ev, ev.type === 'pointercancel');
     };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', end);
-    target.addEventListener('pointercancel', end);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   };
 
   function startPanelDrag(e, id, mode) {
@@ -116,7 +129,8 @@ export function attachEditLayer(view, hooks) {
       if (!ghost) return;
       ghost.remove();
       swallowNextClick();
-      if (!cancelled && valid) hooks.onAddAt(rect);
+      // 끄는 도중 격자가 다시 그려졌으면(빈 칸이 바뀜) 고른 영역이 더는 맞지 않으니 취소
+      if (!cancelled && valid && cell.isConnected) hooks.onAddAt(rect);
     });
   }
 

@@ -100,8 +100,9 @@ button.icon.danger:hover { background: rgba(248, 81, 73, .2); color: var(--err);
 .panel.dragging { opacity: .55; }
 
 .empty-cell { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); border-radius: var(--radius);
-  background: transparent; color: var(--muted); cursor: pointer; user-select: none; }
-.empty-cell .hint { font-size: 11px; color: var(--muted); opacity: .75; }
+  background: transparent; color: var(--muted); cursor: pointer; user-select: none; overflow: hidden; container-type: size; }
+.empty-cell .hint { font-size: 11px; color: var(--muted); }
+@container (max-width: 140px) or (max-height: 56px) { .empty-cell .hint { display: none; } } /* 작은 칸에선 안내를 숨겨 넘치지 않게 */
 .empty-cell:hover { border-color: var(--accent); color: var(--accent); background: rgba(108, 182, 255, .06); }
 
 .ghost { z-index: 6; border: 2px solid var(--ok); border-radius: var(--radius); background: rgba(63, 185, 80, .12); pointer-events: none; }

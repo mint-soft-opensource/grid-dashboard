@@ -350,6 +350,58 @@ await step('빈 칸 합치기: 패널이 걸리면 빨간 미리보기, 놓아�
   assert.equal(saved4().panels.length, 2);
 });
 
+const menu4 = (c) => app.evaluate(({ BrowserWindow }, cmd) => BrowserWindow.getAllWindows()[0].webContents.send('menu', cmd), c);
+
+await step('빈 칸 안내 문구가 읽기 쉬운 대비(4.5:1 이상)', async () => {
+  await win.mouse.move(5, 5);
+  await sleep(300);
+  const ratio = await win.locator('.empty-cell[data-x="0"][data-y="1"] .hint').evaluate((el) => {
+    const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+    let op = 1;
+    for (let n = el; n; n = n.parentElement) op *= Number(getComputedStyle(n).opacity);
+    let bgEl = el;
+    while (bgEl && rgb(getComputedStyle(bgEl).backgroundColor)[3] === 0) bgEl = bgEl.parentElement;
+    const bg = rgb(getComputedStyle(bgEl ?? document.body).backgroundColor).slice(0, 3);
+    const fg = rgb(getComputedStyle(el).color);
+    const a = (fg[3] ?? 1) * op;
+    const mix = fg.slice(0, 3).map((c, i) => c * a + bg[i] * (1 - a));
+    const lum = (c) => {
+      const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [lum(mix), lum(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  });
+  assert.ok(ratio >= 4.5, `대비 ${ratio.toFixed(2)}:1`);
+});
+
+await step('빈 칸 버튼 이름은 "+ 패널 추가"(끌기 안내는 화면에만)', async () => {
+  const total = await win.locator('.empty-cell').count();
+  const named = await win.getByRole('button', { name: '+ 패널 추가', exact: true }).count();
+  assert.ok(total > 0);
+  assert.equal(named, total, `이름이 맞는 빈 칸 ${named}/${total}`);
+});
+
+await step('빈 칸 합치기: 끄는 도중 화면이 다시 그려져도 미리보기가 남지 않고 창도 안 열림', async () => {
+  const [sx, sy] = await cellCenter(0, 1);
+  await win.mouse.move(sx, sy);
+  await win.mouse.down();
+  await win.mouse.move(sx + 30, sy + 10, { steps: 4 });
+  assert.equal(await win.locator('.ghost').count(), 1, '미리보기 없음');
+  await menu4('toggle-headers'); // 편집 모드에서 설정만 바뀌어도 격자를 다시 그린다
+  await sleep(300);
+  await win.mouse.move(sx + 40, sy + 20, { steps: 2 });
+  await win.mouse.up();
+  await sleep(500);
+  const left = await win.locator('.ghost').count();
+  const dialogs = await win.locator('dialog[open]').count();
+  if (dialogs) await win.keyboard.press('Escape');
+  await menu4('toggle-headers');
+  await sleep(300);
+  assert.equal(left, 0, '미리보기가 남음');
+  assert.equal(dialogs, 0, '추가 창이 열림');
+});
+
 await step('빈 칸: 끌지 않고 누르면 지금처럼 1칸 추가', async () => {
   await win.locator('.empty-cell[data-x="0"][data-y="1"]').click({ timeout: 2000 });
   await addFromDialog(`${fx.httpBase}/page/91`);
@@ -357,6 +409,22 @@ await step('빈 칸: 끌지 않고 누르면 지금처럼 1칸 추가', async ()
   assert.equal(ps.length, 3, `패널 수 ${ps.length}`);
   const n = ps.find((p) => p.url.endsWith('/page/91'));
   assert.deepEqual([n.x, n.y, n.w, n.h], [0, 1, 1, 1]);
+});
+
+await step('빈 칸 안내 문구가 아주 작은 칸 밖으로 넘치지 않음', async () => {
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setSize(640, 400); });
+  for (let i = 0; i < 8; i++) await win.getByRole('button', { name: '행 늘리기' }).click();
+  for (let i = 0; i < 7; i++) await win.getByRole('button', { name: '열 늘리기' }).click();
+  await sleep(500);
+  const spills = await win.locator('.empty-cell').evaluateAll((cells) => cells.filter((c) => {
+    const hint = c.querySelector('.hint');
+    if (!hint || hint.offsetParent === null) return false;
+    const a = c.getBoundingClientRect();
+    const b = hint.getBoundingClientRect();
+    return b.top < a.top || b.bottom > a.bottom || b.left < a.left || b.right > a.right;
+  }).length);
+  await win.screenshot({ path: path.join(OUT, '9-merge-small-cells.png') });
+  assert.equal(spills, 0, `안내가 넘친 칸 ${spills}개`);
 });
 
 await app.close();
